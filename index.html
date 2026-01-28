@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DexFlowAI</title>
+<style>
+html, body{margin:0;padding:0;background:#0e0e0e;font-family:Arial,sans-serif;color:#fff;height:100%;overflow:hidden;}
+body{display:flex;flex-direction:column;padding:10px;height:100%;}
+header{display:flex;flex-direction:column;align-items:center;margin-bottom:8px;}
+header img{height:60px;margin-bottom:6px;}
+.menu{display:flex;justify-content:center;margin-bottom:8px;}
+.menu div{cursor:pointer;padding:6px 12px;border-radius:6px;background:#1a1a1a;transition:0.2s;margin:0 4px;}
+.menu div.active{background:#1e90ff;}
+.menu div:hover{background:#333;}
+input{width:70%;margin:8px 0;padding:8px;border-radius:6px;border:none;outline:none;background:#1a1a1a;color:#fff;}
+button{padding:6px 10px;border:none;border-radius:6px;background:#1e90ff;color:white;cursor:pointer;margin-left:4px;}
+#content{flex:1;overflow-y:auto;scrollbar-width:thin;margin-top:6px;}
+#content::-webkit-scrollbar{width:6px;}
+#content::-webkit-scrollbar-thumb{background:#555;border-radius:3px;}
+.card{background:#111;border:1px solid #333;border-radius:8px;padding:10px;margin-bottom:6px;cursor:pointer;transition:0.2s;}
+.card:hover{background:#1a1a1a;}
+.card .symbol{font-weight:bold;font-size:14px;}
+.card .price{font-size:13px;}
+.card .change{font-size:12px;margin-top:2px;}
+.card .volume{font-size:11px;color:#aaa;margin-top:4px;}
+.badge{font-size:10px;padding:2px 4px;border-radius:4px;background:#1e90ff;margin-left:4px;}
+</style>
+</head>
+<body>
+
+<header>
+  <img src="dexflowai.png" alt="DexFlowAI Logo">
+</header>
+
+<div class="menu">
+  <div id="tab-home" class="active" onclick="switchTab('home')">Home</div>
+  <div id="tab-trending" onclick="switchTab('trending')">Trending</div>
+  <div id="tab-new" onclick="switchTab('new')">New Tokens</div>
+  <div id="tab-topgain" onclick="switchTab('topgain')">Top Gainers</div>
+  <div id="tab-topdump" onclick="switchTab('topdump')">Top Dump</div>
+</div>
+
+<div>
+<input id="search" placeholder="Search token">
+<button onclick="searchToken()">Search</button>
+<button id="backBtn" onclick="backHome()" style="display:none;">Back</button>
+</div>
+
+<div id="content"></div>
+
+<script>
+const CORE=["BTC","ETH","SOL","BNB"];
+const NEW_LIMIT=100;
+let coinData=[];
+
+// MENU FUNCTION
+function switchTab(tab){
+  document.querySelectorAll('.menu div').forEach(d=>d.classList.remove('active'));
+  document.getElementById("tab-"+tab).classList.add('active');
+  renderTab(tab);
+}
+
+// BACK HOME FROM SEARCH
+function backHome(){document.getElementById("search").value="";document.getElementById("backBtn").style.display="none";switchTab('home');}
+
+// OPEN COINGECKO/DEX LINK
+function openDex(url){if(url) window.open(url,"_blank");}
+
+// FETCH COINGECKO PRICE
+async function fetchCoinData(){
+  try{
+    const res=await fetch("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false");
+    coinData=await res.json();
+  }catch(e){console.log("Fetch error",e);}
+}
+
+// RENDER FUNCTION
+function renderTab(tab){
+  const c=document.getElementById("content"); c.innerHTML="";
+  if(tab==='home'||tab==='trending'){
+    CORE.forEach(sym=>{
+      const p=coinData.find(x=>x.symbol.toUpperCase()===sym);
+      if(p) c.appendChild(createCard(p));
+    });
+    if(tab==='home'){
+      coinData.slice(0,NEW_LIMIT).forEach(p=>{
+        if(CORE.includes(p.symbol.toUpperCase()) || p.symbol.toLowerCase()==="wbnb") return;
+        c.appendChild(createCard(p,true));
+      });
+    }
+  }
+  if(tab==='new'){
+    coinData.slice(0,NEW_LIMIT).forEach(p=>{
+      if(p.symbol.toLowerCase()==="wbnb") return;
+      c.appendChild(createCard(p,true));
+    });
+  }
+  if(tab==='topgain'){
+    coinData.sort((a,b)=>b.price_change_percentage_24h - a.price_change_percentage_24h).slice(0,NEW_LIMIT).forEach(p=>c.appendChild(createCard(p,true)));
+  }
+  if(tab==='topdump'){
+    coinData.sort((a,b)=>a.price_change_percentage_24h - b.price_change_percentage_24h).slice(0,NEW_LIMIT).forEach(p=>c.appendChild(createCard(p,true)));
+  }
+}
+
+// CREATE CARD ELEMENT
+function createCard(p,isNew=false){
+  const card=document.createElement("div");
+  card.className="card";
+  card.innerHTML=`<div class="symbol">${p.symbol.toUpperCase()} / USD ${isNew?'<span class="badge">NEW</span>':''}</div>
+                  <div class="price">$${p.current_price.toFixed(6)}</div>
+                  <div class="change">${p.price_change_percentage_24h?.toFixed(2)}%</div>
+                  <div class="volume">Vol $${Math.round(p.total_volume)}</div>`;
+  card.onclick=()=>openDex(`https://www.coingecko.com/en/coins/${p.id}`);
+  return card;
+}
+
+// SEARCH FUNCTION
+function searchToken(){
+  const q=document.getElementById("search").value.trim().toLowerCase();
+  if(!q) return;
+  document.getElementById("backBtn").style.display="inline-block";
+  const c=document.getElementById("content"); c.innerHTML="";
+  const res=coinData.filter(p=>p.symbol.toLowerCase().includes(q)||p.name.toLowerCase().includes(q));
+  if(res.length===0){c.innerHTML="❌ Token not found";return;}
+  res.forEach(p=>c.appendChild(createCard(p)));
+}
+
+// INIT
+fetchCoinData().then(()=>switchTab('home'));
+</script>
+</body>
+</html>
